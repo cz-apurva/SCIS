@@ -1,0 +1,20 @@
+{
+  "name": "scis-smart-civic-infrastructure-system",
+  "version": "2.0.0",
+  "private": true,
+  "description": "Smart Civic Infrastructure Monitoring & Management System (SCIS)",
+  "scripts": {
+    "install:backend": "npm install --prefix backend",
+    "install:frontend": "npm install --prefix frontend",
+    "install:all": "npm run install:backend && npm run install:frontend",
+    "build": "npm run build --prefix frontend",
+    "start": "node backend/server.js",
+    "dev:backend": "npm run dev --prefix backend",
+    "dev:frontend": "npm start --prefix frontend",
+    "dev:bert": "python backend/bert_service.py",
+    "test": "npm test --prefix frontend -- --watchAll=false"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
