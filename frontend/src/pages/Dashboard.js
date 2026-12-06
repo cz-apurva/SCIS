@@ -80,7 +80,13 @@ export default function Dashboard({ user, onNavigate }) {
     msg('Your issue has been deleted.');
   };
 
-  useEffect(() => { if (issues.length) build(); });
+  useEffect(() => {
+    if (issues.length) build();
+    return () => {
+      Object.values(ch.current).forEach((c) => c && c.destroy());
+      ch.current = {};
+    };
+  }, [issues]);
 
   function build() {
     const cat={},st={Pending:0,Assigned:0,'In Progress':0,Resolved:0},dp={};

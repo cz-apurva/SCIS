@@ -277,7 +277,7 @@ export function PolicyModal({ page, onClose }) {
   );
 }
 
-export function DeptModal({ dept, onClose }) {
+export function DeptModal({ dept, onClose, onReport }) {
   const info = DEPT_INFO[dept];
   if (!info) return null;
   return (
@@ -319,7 +319,7 @@ export function DeptModal({ dept, onClose }) {
         </div>
         <div className="fm-actions" style={{borderTop:'1px solid #e2e8f0',paddingTop:16}}>
           <button className="fm-btn-cancel" onClick={onClose}>Close</button>
-          <button className="fm-btn-submit">📋 Report an Issue to This Dept →</button>
+          <button className="fm-btn-submit" onClick={() => { onClose(); if (onReport) onReport(); }}>📋 Report an Issue to This Dept →</button>
         </div>
       </div>
     </div>

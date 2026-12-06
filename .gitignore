@@ -1,6 +1,27 @@
+# Environment & secrets
+.env
 backend/.env
-frontend/node_modules
-backend/node_modules
-node_modules
-dist
-.vercel
+frontend/.env
+
+# Dependencies
+node_modules/
+backend/node_modules/
+frontend/node_modules/
+__pycache__/
+*.pyc
+venv/
+.venv/
+
+# Build outputs
+frontend/build/
+dist/
+.vercel/
+
+# Uploaded files
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

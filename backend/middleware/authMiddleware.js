@@ -1,5 +1,13 @@
 const jwt = require("jsonwebtoken");
 
+const getJwtSecret = () => {
+  if (process.env.JWT_SECRET) return process.env.JWT_SECRET;
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("JWT_SECRET environment variable must be set in production");
+  }
+  return "scis-dev-secret-change-in-production";
+};
+
 const verifyToken = (req, res, next) => {
   const authHeader = req.headers.authorization;
 
@@ -16,7 +24,7 @@ const verifyToken = (req, res, next) => {
   const token = parts[1];
 
   try {
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
+    const decoded = jwt.verify(token, getJwtSecret());
     req.user = decoded;
     next();
   } catch (error) {
@@ -24,4 +32,5 @@ const verifyToken = (req, res, next) => {
   }
 };
 
+verifyToken.getJwtSecret = getJwtSecret;
 module.exports = verifyToken;

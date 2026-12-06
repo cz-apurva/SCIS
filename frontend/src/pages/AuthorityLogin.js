@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import axios from 'axios';
 import './Auth.css'; // ← same CSS as citizen login
 
 const AUTHORITY_ACCOUNTS = [
@@ -27,7 +28,7 @@ export default function AuthorityLogin({ onLogin, onBack }) {
 
   const h = e => { setForm(f=>({...f,[e.target.name]:e.target.value})); setError(''); };
 
-  const submit = e => {
+  const submit = async e => {
     e.preventDefault();
     if (locked) { setError('Account locked. Contact your system administrator.'); return; }
 
@@ -36,20 +37,33 @@ export default function AuthorityLogin({ onLogin, onBack }) {
     if (!u || !p) { setError('Employee ID and password are required.'); return; }
 
     setLoading(true);
-    setTimeout(() => {
-      const acc = AUTHORITY_ACCOUNTS.find(
-        a => a.username.toLowerCase() === u.toLowerCase() && a.password === p
-      );
-      if (acc) {
-        onLogin({ ...acc, isAuthority:true, loginTime:new Date().toISOString() });
-      } else {
-        const n = attempts + 1;
-        setAttempts(n);
-        if (n >= 5) { setLocked(true); setError('Too many attempts. Account locked. Contact your administrator.'); }
-        else setError(`Invalid credentials. ${5-n} attempt(s) remaining before lockout.`);
+    try {
+      const r = await axios.post('/api/auth/authority-login', { username: u, password: p }, { timeout: 5000 });
+      if (r.data?.token) {
+        localStorage.setItem('token', r.data.token);
+        axios.defaults.headers.common['Authorization'] = `Bearer ${r.data.token}`;
+        onLogin(r.data.authority);
+        return;
       }
+      throw new Error('No token received');
+    } catch (err) {
+      const isNetworkOrServerDown = !err.response || err.response.status >= 500;
+      if (isNetworkOrServerDown) {
+        const acc = AUTHORITY_ACCOUNTS.find(
+          a => a.username.toLowerCase() === u.toLowerCase() && a.password === p
+        );
+        if (acc) {
+          onLogin({ ...acc, isAuthority: true, loginTime: new Date().toISOString() });
+          return;
+        }
+      }
+      const n = attempts + 1;
+      setAttempts(n);
+      if (n >= 5) { setLocked(true); setError('Too many attempts. Account locked. Contact your administrator.'); }
+      else setError(`Invalid credentials. ${5 - n} attempt(s) remaining before lockout.`);
+    } finally {
       setLoading(false);
-    }, 700);
+    }
   };
 
   return (

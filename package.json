@@ -1,21 +1,20 @@
 {
-  "name": "project",
+  "name": "scis-smart-civic-infrastructure-system",
+  "version": "2.0.0",
   "private": true,
-  "version": "1.0.0",
+  "description": "Smart Civic Infrastructure Monitoring & Management System (SCIS)",
   "scripts": {
-    "dev": "vite",
-    "build": "vite build",
-    "preview": "vite preview"
+    "install:backend": "npm install --prefix backend",
+    "install:frontend": "npm install --prefix frontend",
+    "install:all": "npm run install:backend && npm run install:frontend",
+    "build": "npm run build --prefix frontend",
+    "start": "node backend/server.js",
+    "dev:backend": "npm run dev --prefix backend",
+    "dev:frontend": "npm start --prefix frontend",
+    "dev:bert": "python backend/bert_service.py",
+    "test": "npm test --prefix frontend -- --watchAll=false"
   },
-  "dependencies": {
-    "axios": "^1.13.6",
-    "leaflet": "^1.9.4",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
-    "react-leaflet": "^4.2.1"
-  },
-  "devDependencies": {
-    "@vitejs/plugin-react": "^4.3.1",
-    "vite": "^5.4.0"
+  "engines": {
+    "node": ">=18.0.0"
   }
 }

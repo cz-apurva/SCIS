@@ -331,9 +331,9 @@ export default function Home({ onEnter }) {
             ))}
           </div>
           <div className="formula-box">
-            <div className="formula-label">Priority Score Algorithm</div>
-            <div className="formula-eq">Priority = Severity (1–3) × 40 + Days Pending × 5</div>
-            <div className="formula-note">Higher score = higher urgency. Recalculated automatically every 24 hours.</div>
+            <div className="formula-label">BERT AI Priority Scoring</div>
+            <div className="formula-eq">Semantic Urgency Score (0–100) via bert-base-uncased</div>
+            <div className="formula-note">Higher score = higher urgency. Complaints are automatically ranked for faster resolution.</div>
           </div>
         </div>
       </section>
@@ -468,7 +468,7 @@ export default function Home({ onEnter }) {
       {/* ══ MODALS ══ */}
       {modal?.type === 'feedback' && <FeedbackModal onClose={() => setModal(null)} />}
       {modal?.type === 'policy'   && <PolicyModal   page={modal.page} onClose={() => setModal(null)} />}
-      {modal?.type === 'dept'     && <DeptModal     dept={modal.page} onClose={() => setModal(null)} />}
+      {modal?.type === 'dept'     && <DeptModal     dept={modal.page} onClose={() => setModal(null)} onReport={() => onEnter('register')} />}
 
     </div>
   );

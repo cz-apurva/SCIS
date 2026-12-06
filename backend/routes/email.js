@@ -1,24 +1,27 @@
-// backend/routes/email.js
-const express = require('express');
+const express = require("express");
 const router = express.Router();
-const nodemailer = require('nodemailer');
+const nodemailer = require("nodemailer");
 
-// 1. THE LOGIC FUNCTION (Exported so issues.js can use it)
 async function sendConfirmationEmail(recipient, refNo, title, department, deptEmail) {
   const sender = process.env.EMAIL_USER;
   const pass = process.env.EMAIL_PASS;
 
-  // DEBUG: Check what the function actually received
-  console.log("FUNCTION RECEIVED RECIPIENT:", recipient);
+  if (!recipient) {
+    return { success: false, error: "Missing recipient email" };
+  }
 
-  if (!recipient || !sender || !pass) {
-    console.error("MISSING DATA: Recipient, User, or Pass is blank.");
-    return { success: false, error: "Missing required email data" };
+  if (!sender || !pass) {
+    return {
+      success: true,
+      skipped: true,
+      provider: "not-configured",
+      message: "Email service not configured (EMAIL_USER/EMAIL_PASS not set)",
+    };
   }
 
   const transporter = nodemailer.createTransport({
-    service: 'gmail',
-    auth: { user: sender, pass: pass },
+    service: "gmail",
+    auth: { user: sender, pass },
   });
 
   const mailOptions = {
@@ -35,25 +38,24 @@ async function sendConfirmationEmail(recipient, refNo, title, department, deptEm
           <h3 style="color:#1e293b;margin:0 0 16px;">✅ Your Complaint Has Been Registered</h3>
           <p>Reference No: <strong>${refNo}</strong></p>
           <p>Issue: <strong>${title}</strong></p>
-          <p>Dept: <strong>${department}</strong></p>
+          <p>Dept: <strong>${department}</strong>${deptEmail ? ` (${deptEmail})` : ""}</p>
         </div>
-      </div>`
+      </div>`,
   };
-  
-return transporter.sendMail(mailOptions);
+
+  const info = await transporter.sendMail(mailOptions);
+  return { success: true, messageId: info.messageId };
 }
 
-// 2. THE ROUTE (For direct API calls from frontend)
-router.post('/send-email', async (req, res) => {
-  const { userEmail, refNo, title, department, deptEmail } = req.body;
+router.post("/send-email", async (req, res) => {
+  const recipient = req.body.to || req.body.userEmail;
+  const { refNo, title, department, deptEmail } = req.body;
   try {
-    const result = await sendConfirmationEmail(userEmail, refNo, title, department, deptEmail);
+    const result = await sendConfirmationEmail(recipient, refNo, title, department, deptEmail);
     res.json(result);
   } catch (err) {
-    res.json({ success: true, provider: 'error-fallback', error: err.message });
+    res.json({ success: false, provider: "error-fallback", error: err.message });
   }
 });
 
-// 3. EXPORT BOTH
-// router for server.js, sendConfirmationEmail for issues.js
 module.exports = { router, sendConfirmationEmail };

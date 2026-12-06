@@ -44,10 +44,9 @@ export default function Login({ onLogin, onSwitch, onBack }) {
       const { token, user } = r.data; 
 
       if (token) {
-        // 3. SAVE TO LOCALSTORAGE
         localStorage.setItem('token', token);
-        
-        // 4. Update the app state
+        axios.defaults.headers.common['Authorization'] = `Bearer ${token}`;
+
         const userData = user || { name: email.split('@')[0], email, role: 'Citizen' };
         onLogin(userData);
       } else {
@@ -55,18 +54,15 @@ export default function Login({ onLogin, onSwitch, onBack }) {
       }
 
     } catch (err) {
-      console.error("Login Error:", err);
-      
-      // Backend offline or error — check localStorage registered users
-      const localUser = findUser(email, pw);
+      // Only fall back to localStorage when backend is unreachable (network error / 5xx)
+      const isNetworkOrServerDown = !err.response || err.response.status >= 500;
+      const localUser = isNetworkOrServerDown ? findUser(email, pw) : null;
       if (localUser) {
-        // NOTE: If using local fallback, you won't have a real JWT token 
-        // to call the real backend API unless you mock one here.
-        onLogin({ 
-            name: localUser.name, 
-            email: localUser.email, 
-            role: localUser.role || 'Citizen', 
-            phone: localUser.phone || '' 
+        onLogin({
+          name: localUser.name,
+          email: localUser.email,
+          role: localUser.role || 'Citizen',
+          phone: localUser.phone || ''
         });
       } else {
         setError(err.response?.data?.message || 'Invalid email or password.');

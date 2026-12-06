@@ -28,7 +28,7 @@ const DEPT_EMAIL = { 'Public Works Department':'pwd@scis-gzb.gov.in','Electricit
 const SEV_CFG = { 3:{ label:'High', color:'#dc2626', bg:'#fef2f2', hint:'Immediate safety risk — injuries or major damage possible' }, 2:{ label:'Medium', color:'#d97706', bg:'#fffbeb', hint:'Significant inconvenience, needs prompt attention' }, 1:{ label:'Low', color:'#16a34a', bg:'#f0fdf4', hint:'Minor issue, can be scheduled for routine maintenance' } };
 
 const CITY_CENTER = [28.6692, 77.4538];
-const EMPTY = { title:'', category:'', description:'', location:'', severity:'', email:'' };
+const EMPTY = { title:'', category:'', description:'', location:'', severity:'2', email:'' };
 
 function generateRefNo() { return `SCIS-GZB-${new Date().getFullYear()}-${Math.floor(100000+Math.random()*900000)}`; }
 
@@ -46,24 +46,21 @@ async function reverseGeocode(lat, lng) {
   return `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
 }
 
-// Simulated email — in production hook to backend /api/send-email
 async function sendEmailConfirmation(email, refNo, title, dept, deptEmail) {
   try {
     const token = localStorage.getItem('token');
+    const headers = { 'Content-Type': 'application/json' };
+    if (token) headers['Authorization'] = `Bearer ${token}`;
 
-    // FIX: Ensure the path is /api/issues/send-email
     const response = await fetch('/api/issues/send-email', {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${token}` // Ensure token is sent!
-      },
-      body: JSON.stringify({ 
-        to: email, // Backend expects 'to'
-        refNo, 
-        title, 
-        department: dept, 
-        deptEmail 
+      headers,
+      body: JSON.stringify({
+        to: email,
+        refNo,
+        title,
+        department: dept,
+        deptEmail,
       }),
     });
 
@@ -71,12 +68,8 @@ async function sendEmailConfirmation(email, refNo, title, dept, deptEmail) {
       const errorData = await response.json();
       throw new Error(errorData.error || 'Server error');
     }
-
-    console.log("✅ Real Email Sent!");
   } catch (err) {
-    // This is the log you are seeing now
-    console.log(`[EMAIL FAILED] Using fallback log: To:${email} Ref:${refNo}`);
-    console.error("Actual Error:", err.message); // <--- Add this to see the real reason
+    console.warn(`Email confirmation fallback for To:${email} Ref:${refNo}`, err.message);
   }
 }
 
@@ -87,7 +80,6 @@ function DeptToast({ info, onClose }) {
   return (
     <div className="dt-overlay" onClick={e=>{ if(e.target===e.currentTarget) onClose(); }}>
       <div className="dt-box">
-        {/* Header */}
         <div className="dt-header">
           <div className="dt-header-left">
             <div className="dt-check">✅</div>
@@ -99,7 +91,6 @@ function DeptToast({ info, onClose }) {
           <button className="dt-close" onClick={onClose}>✕</button>
         </div>
 
-        {/* Dept badge */}
         <div className="dt-dept-row">
           <div className="dt-dept-icon">{DEPT_ICON[info.dept]||'🏛️'}</div>
           <div>
@@ -112,7 +103,6 @@ function DeptToast({ info, onClose }) {
           </div>
         </div>
 
-        {/* BERT score row */}
         <div className="dt-bert-row">
           <div className="dt-bert-label">🤖 BERT Priority Score</div>
           <div className="dt-bert-val">
@@ -122,11 +112,12 @@ function DeptToast({ info, onClose }) {
             <span className="dt-bert-badge" style={{background:sev.bg, color:sev.color, border:`1px solid ${sev.color}33`}}>
               {info.bert_label||'Analysing'}
             </span>
-            <span className="dt-bert-model">bert-base-uncased</span>
+            <span className="dt-bert-model">
+              {info.bert_method === 'keyword-fallback' ? 'keyword model' : 'bert-base-uncased'}
+            </span>
           </div>
         </div>
 
-        {/* Details */}
         <div className="dt-details">
           <div className="dt-row"><span>📋 Issue</span><strong>{info.title}</strong></div>
           <div className="dt-row"><span>📍 Location</span><strong>{info.location}</strong></div>
@@ -174,6 +165,7 @@ export default function ReportIssue({ user, onSuccess }) {
 
   const handleMapClick = async (lat, lng) => {
     setMarkerPos({lat,lng}); setLocLoading(true);
+    setErrors(er=>({...er,location:''}));
     const address = await reverseGeocode(lat,lng);
     setForm(f=>({...f,location:address})); setLocLoading(false);
   };
@@ -184,6 +176,7 @@ export default function ReportIssue({ user, onSuccess }) {
     navigator.geolocation.getCurrentPosition(async pos => {
       const {latitude:lat,longitude:lng} = pos.coords;
       setMarkerPos({lat,lng}); setMapVisible(true);
+      setErrors(er=>({...er,location:''}));
       const address = await reverseGeocode(lat,lng);
       setForm(f=>({...f,location:address})); setLocLoading(false);
     }, ()=>setLocLoading(false));
@@ -210,15 +203,14 @@ export default function ReportIssue({ user, onSuccess }) {
     const dept  = DEPT_MAP[form.category] || 'Municipal Corporation';
     const refNo = generateRefNo();
 
-    // Prepare data for the backend
     const issueData = {
       title:       form.title.trim(),
       category:    form.category,
       description: form.description.trim(),
       location:    form.location.trim(),
-      severity:    parseInt(form.severity),
+      severity:    parseInt(form.severity, 10) || 2,
       reporter:    user?.name || 'Anonymous',
-      phone:       user?.phone || '', // Added this to match your SQL schema
+      phone:       user?.phone || '',
       email:       form.email.trim(),
       department:  dept,
       refNo,
@@ -227,37 +219,29 @@ export default function ReportIssue({ user, onSuccess }) {
     };
 
     try {
-      // 1. Send to IssueStore (addIssue handles the BERT fallback internally)
-      const saved = await addIssue(issueData);
-
-      // 2. Safely extract BERT data (preventing the "undefined" crash)
-      const finalBertScore = saved?.bert_score ?? 50; 
+      const saved = await addIssue(issueData, photo);
+      const finalBertScore = saved?.bert_score ?? 50;
       const finalBertLabel = saved?.bert_label ?? 'Medium';
+      const finalBertMethod = saved?.bert_method ?? 'BERT';
 
-      // 3. Optional: Only call Email if you have the route. 
-      // I've wrapped this in a try/catch so it doesn't break the whole app.
       if (form.email.trim()) {
-        try {
-          await sendEmailConfirmation(form.email.trim(), refNo, form.title.trim(), dept, DEPT_EMAIL[dept]);
-        } catch (emailErr) {
-          console.warn("Email service unavailable, but issue was saved.");
-        }
+        await sendEmailConfirmation(form.email.trim(), refNo, form.title.trim(), dept, DEPT_EMAIL[dept]);
       }
 
       setSubmitted(true);
       setToastInfo({
         dept, refNo,
-        title:      form.title.trim(),
-        location:   form.location.trim(),
-        email:      form.email.trim(),
-        severity:   parseInt(form.severity),
-        bert_score: finalBertScore,
-        bert_label: finalBertLabel,
+        title:       form.title.trim(),
+        location:    form.location.trim(),
+        email:       form.email.trim(),
+        severity:    parseInt(form.severity, 10) || 2,
+        bert_score:  finalBertScore,
+        bert_label:  finalBertLabel,
+        bert_method: finalBertMethod,
       });
-
     } catch (err) {
       console.error("Submission failed", err);
-      setErrors({ global: "Failed to save issue. Please check your database connection." });
+      setErrors({ global: "Failed to save issue. Please try again." });
     } finally {
       setLoading(false);
     }
@@ -266,7 +250,7 @@ export default function ReportIssue({ user, onSuccess }) {
   const closeToast = () => { setToastInfo(null); if (submitted && onSuccess) onSuccess(); };
 
   const dept   = DEPT_MAP[form.category];
-  const sevCfg = SEV_CFG[parseInt(form.severity)];
+  const sevCfg = SEV_CFG[parseInt(form.severity, 10)];
 
   return (
     <div className="page">
@@ -280,11 +264,10 @@ export default function ReportIssue({ user, onSuccess }) {
       </div>
 
       <div className="ri-layout">
-        {/* ── FORM ── */}
         <div className="card ri-card">
           <form onSubmit={submit} noValidate>
+            {errors.global && <div className="ri-err" style={{marginBottom:12}}>{errors.global}</div>}
 
-            {/* Row 1: Title + Category */}
             <div className="ri-row">
               <div className="ri-field">
                 <label className="ri-label">Issue Title *</label>
@@ -304,7 +287,6 @@ export default function ReportIssue({ user, onSuccess }) {
               </div>
             </div>
 
-            {/* Description — BERT reads this */}
             <div className="ri-field">
               <label className="ri-label">
                 Description *
@@ -312,7 +294,7 @@ export default function ReportIssue({ user, onSuccess }) {
               </label>
               <textarea className={`ri-textarea ${errors.description?'ri-error-border':''}`}
                 name="description" value={form.description} onChange={h} rows={4}
-                placeholder="Describe the issue in detail. Mention danger level, number of people affected, how long it has been there. BERT NLP automatically scores urgency from your words — no manual weights."/>
+                placeholder="Describe the issue in detail. Mention danger level, number of people affected, how long it has been there. BERT NLP automatically scores urgency from your words."/>
               {errors.description && <div className="ri-err">{errors.description}</div>}
               {form.description.length > 0 && (
                 <div className="ri-desc-hint">
@@ -321,7 +303,6 @@ export default function ReportIssue({ user, onSuccess }) {
               )}
             </div>
 
-            {/* Location picker */}
             <div className="ri-field">
               <label className="ri-label">📍 Location * — Pick on map for accurate pin</label>
               <div className="ri-loc-row">
@@ -355,9 +336,35 @@ export default function ReportIssue({ user, onSuccess }) {
               )}
             </div>
 
-            {/* Severity + Email */}
             <div className="ri-row">
-              
+              <div className="ri-field">
+                <label className="ri-label">⚠️ Severity Level *</label>
+                <div className="ri-sev-grid">
+                  {[3, 2, 1].map((lvl) => {
+                    const cfg = SEV_CFG[lvl];
+                    const selected = String(form.severity) === String(lvl);
+                    return (
+                      <button
+                        type="button"
+                        key={lvl}
+                        className={`ri-sev-btn ${selected ? 'selected' : ''}`}
+                        style={selected ? { borderColor: cfg.color, background: cfg.bg } : {}}
+                        onClick={() => {
+                          setForm(f => ({ ...f, severity: String(lvl) }));
+                          setErrors(er => ({ ...er, severity: '' }));
+                        }}
+                      >
+                        <span className="ri-sev-dot" style={{ background: cfg.color }} />
+                        <div style={{ textAlign: 'left' }}>
+                          <div className="ri-sev-label">{cfg.label}</div>
+                          <div className="ri-sev-hint">{cfg.hint}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+                {errors.severity && <div className="ri-err">{errors.severity}</div>}
+              </div>
 
               <div className="ri-field">
                 <label className="ri-label">
@@ -375,12 +382,11 @@ export default function ReportIssue({ user, onSuccess }) {
                 </div>
                 {errors.email && <div className="ri-err">{errors.email}</div>}
                 <div className="ri-email-note">
-                  You'll receive your <strong>Reference Number</strong>, assigned department, and tracking link
+                  You'll receive your <strong>Reference Number</strong>, assigned department, and tracking details
                 </div>
               </div>
             </div>
 
-            {/* Photo */}
             <div className="ri-field">
               <label className="ri-label">Photo (optional)</label>
               <label className="ri-upload">
@@ -391,9 +397,8 @@ export default function ReportIssue({ user, onSuccess }) {
               </label>
             </div>
 
-            {/* Dept auto-assign preview */}
             {dept && (
-              <div className="ri-dept-preview" style={{borderColor:form.severity?(SEV_CFG[parseInt(form.severity)]?.color+'44'):'#e2e8f0'}}>
+              <div className="ri-dept-preview" style={{borderColor:form.severity?(SEV_CFG[parseInt(form.severity,10)]?.color+'44'):'#e2e8f0'}}>
                 <div style={{fontSize:28}}>{DEPT_ICON[dept]}</div>
                 <div style={{flex:1}}>
                   <div style={{fontSize:10,color:'#94a3b8',textTransform:'uppercase',letterSpacing:.4,marginBottom:2}}>Auto-assigned to</div>
@@ -409,7 +414,6 @@ export default function ReportIssue({ user, onSuccess }) {
               </div>
             )}
 
-            {/* Buttons */}
             <div className="ri-actions">
               <button type="button" className="ri-btn-clear"
                 onClick={()=>{setForm({...EMPTY,email:user?.email||''});setPhoto(null);setErrors({});setMarkerPos(null);setMapVisible(false);}}>
@@ -419,11 +423,9 @@ export default function ReportIssue({ user, onSuccess }) {
                 {loading ? '🤖 Submitting & scoring...' : 'Submit Report →'}
               </button>
             </div>
-
           </form>
         </div>
 
-        {/* ── SIDEBAR ── */}
         <div className="ri-sidebar">
           <div className="ri-sb-card ri-sb-bert">
             <div className="ri-sb-title" style={{color:'#6366f1'}}>🤖 How BERT Scores Priority</div>

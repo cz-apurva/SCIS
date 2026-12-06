@@ -64,6 +64,8 @@ export default function Register({ onLogin, onSwitch, onBack }) {
     if (!Object.keys(err).length) setStep(2);
   };
 
+  const [registeredUser, setRegisteredUser] = useState(null);
+
   const submit = async e => {
     e.preventDefault();
     const err = validateStep2();
@@ -73,15 +75,26 @@ export default function Register({ onLogin, onSwitch, onBack }) {
 
     const user = { name:form.name.trim(), email:form.email.trim(), phone:form.phone.trim(), role:'Citizen', registered:new Date().toISOString() };
 
-    // Try real backend first, fallback to localStorage
     try {
-      const r = await axios.post('/api/auth/register', { ...user, password:form.password });
-      saveUser(user);
+      const r = await axios.post('/api/auth/register', { ...user, password:form.password }, { timeout: 5000 });
+      if (r.data?.token) {
+        localStorage.setItem('token', r.data.token);
+        axios.defaults.headers.common['Authorization'] = `Bearer ${r.data.token}`;
+      }
+      const finalUser = r.data?.user || user;
+      setRegisteredUser(finalUser);
+      saveUser(finalUser);
       setStep(3);
-    } catch {
-      // Backend offline — save locally
-      saveUser(user);
-      setStep(3);
+    } catch (apiErr) {
+      if (apiErr.response && apiErr.response.status < 500) {
+        setErrs({ email: apiErr.response.data?.message || 'Registration failed' });
+        setStep(1);
+      } else {
+        // Backend offline — save locally
+        setRegisteredUser(user);
+        saveUser(user);
+        setStep(3);
+      }
     } finally { setLoading(false); }
   };
 
@@ -101,7 +114,7 @@ export default function Register({ onLogin, onSwitch, onBack }) {
                 You can now report civic issues in Ghaziabad.
               </div>
               <div className="auth-success-ref">{form.email}</div>
-              <button className="auth-submit" onClick={() => onLogin({ name:form.name, email:form.email, role:'Citizen' })}>
+              <button className="auth-submit" onClick={() => onLogin(registeredUser || { name:form.name, email:form.email, phone:form.phone, role:'Citizen' })}>
                 Go to Dashboard →
               </button>
             </div>
